@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Team Deals counter</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="var(--ring-track)" stroke-width="3"/><path d="M16 5 A11 11 0 1 1 6.47 21.5" fill="none" stroke="var(--brand)" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="5" r="4" fill="var(--brand)"/><circle cx="25.5" cy="21.5" r="4" fill="var(--brand)"/><circle cx="6.5" cy="21.5" r="4" fill="var(--accent)"/></svg>
+  <h1 id="shop">Team Deals</h1>
+  <div class="right"><span id="ledger"></span><button class="btn quiet small" id="look">Look</button></div>
+</header>
+<div id="bars"></div>
+<main>
+  <aside>
+    <section><h2>Start an order</h2><div id="deals"></div></section>
+    <section id="openbox" hidden><h2>Orders</h2><ul class="orders" id="orders"></ul></section>
+    <section>
+      <details id="manage"><summary>Deals and reward</summary>
+        <form id="pinform" hidden><label for="pin">Owner PIN</label><div class="row"><input id="pin" type="password" inputmode="numeric" autocomplete="off" style="flex:1" /><button class="btn">Open</button></div></form>
+        <div id="managed" hidden>
+          <form id="dealform">
+            <label for="title">What people get</label><input id="title" maxlength="60" placeholder="2 coffees and 2 samosas" required />
+            <div class="two"><div><label for="alone">Price alone (π)</label><input id="alone" inputmode="decimal" required /></div><div><label for="team">Team price (π)</label><input id="team" inputmode="decimal" required /></div></div>
+            <label for="size">People in a team</label><select id="size"><option>2</option><option>3</option><option>4</option><option>5</option></select>
+            <button class="btn" style="margin-top:14px">Add deal</button>
+          </form>
+          <div id="dealrm"></div>
+          <form id="rewardform"><label for="reward">Reward on every 10th visit</label><div class="row"><input id="reward" maxlength="40" placeholder="e.g. a free coffee" style="flex:1" /><button class="btn line">Save</button></div></form>
+        </div>
+      </details>
+      <details id="numbers"><summary>Numbers</summary><dl class="stats" id="stats"></dl><p class="small mute" style="margin:12px 0">A returning customer is a wallet that paid here on more than one day. Only a private fingerprint of it is kept, on this computer.</p><a class="small" href="/api/sales.csv" download>Download sales (CSV)</a></details>
+    </section>
+  </aside>
+  <section id="stage" aria-live="polite"></section>
+</main>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,34 @@
+title: Team Deals counter
+eyebrow: SoloHost App
+description: Two people team up at your counter and both pay less in Pi. They pay from their own Pi Wallet, so they install nothing.
+footer_hint: Never type a passphrase here. Team Deals only needs your public wallet address, which starts with G.
+output_file: .env
+after_save: Saved. Restart the app to use the new settings.
+fields:
+  - name: SHOP_NAME
+    label: Shop name
+    type: text
+    required: true
+    default: "My shop"
+    help: Shown at the top of the counter screen.
+  - name: PI_NETWORK
+    label: Pi network
+    type: select
+    default: testnet
+    options:
+      - value: testnet
+        label: Testnet (Test Pi, for trying it out)
+      - value: mainnet
+        label: Mainnet (real Pi)
+    help: Start with Testnet. Switch when you're ready for real customers.
+  - name: SHOP_WALLET
+    label: Shop's public wallet address
+    type: text
+    required: false
+    help: 56 characters, starts with G. Leave it empty to use practice orders only.
+  - name: OWNER_PIN
+    label: Owner PIN
+    type: password
+    required: true
+    preserve_if_blank: true
+    help: Six digits or more. Needed to change deals and the reward.

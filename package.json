@@ -1,0 +1,12 @@
+{
+  "name": "team-deals-counter",
+  "version": "1.0.0",
+  "description": "A shop counter where two people team up and pay less in Pi. Runs on the shop's own computer.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning src/server.js",
+    "test": "node --no-warnings=ExperimentalWarning --test"
+  }
+}

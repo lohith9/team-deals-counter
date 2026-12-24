@@ -1,0 +1,22 @@
+services:
+  web:
+    image: ghcr.io/lohith9/team-deals-counter:1.0.0
+    restart: unless-stopped
+    labels:
+      pi.ui.primary: "true"
+    ports:
+      - "127.0.0.1:18431:8080"
+    environment:
+      SHOP_NAME: ${SHOP_NAME}
+      SHOP_WALLET: ${SHOP_WALLET}
+      PI_NETWORK: ${PI_NETWORK}
+      OWNER_PIN: ${OWNER_PIN}
+    volumes:
+      - counter_data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+volumes:
+  counter_data:
