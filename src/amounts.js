@@ -13,18 +13,17 @@ export function fromUnits(u) {
   return `${u / UNIT}${f ? `.${f}` : ""}`;
 }
 
-// The amount says who paid. Each open seat gets its own amount, a few ten-thousandths of a
-// Pi under the price, never over. Prices under 1 Pi use much smaller steps.
-export function exactFor(price, step) {
+// The amount says who paid, and a person has to type it. So it stays short: 79.99, 79.98
+// rather than 79.9963 (in our first real payment, a four-decimal amount came out wrong).
+// Always under the price, never over, and at most 1% under.
+export function* amountsFor(price) {
   const p = toUnits(price);
-  const off = BigInt(step) * (p >= UNIT ? 1000n : 1n);
-  return fromUnits(off < p ? p - off : p);
+  let step = UNIT * 1000n;                       // start big, then find the shortest step
+  while (step > 1n && step * 1000n > p) step /= 10n; // that is at most a thousandth of the price
+  for (let i = 1n; i <= 9n; i++) if (i * step < p) yield fromUnits(p - i * step);
+  for (; step > 1n; ) { step /= 10n; for (let i = 1n; i <= 99n; i++) if (i % 10n && i * step < p) yield fromUnits(p - i * step); }
 }
-export function pickExact(price, taken, randomInt) {
-  for (const max of [99, 999, 9999]) {
-    const free = [];
-    for (let i = 1; i <= max; i++) { const a = exactFor(price, i); if (!taken.has(a)) free.push(a); }
-    if (free.length) return free[randomInt(free.length)];
-  }
+export function pickExact(price, taken) {
+  for (const a of amountsFor(price)) if (!taken.has(a)) return a;
   throw new Error("Too many payments are waiting. Finish or cancel some first");
 }

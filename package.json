@@ -1,6 +1,6 @@
 {
   "name": "team-deals-counter",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A shop counter where two people team up and pay less in Pi. Runs on the shop's own computer.",
   "private": true,
   "type": "module",

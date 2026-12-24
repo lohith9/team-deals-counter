@@ -46,6 +46,7 @@ export function createApp({ cfg, shop, ledger }) {
     "POST /api/orders/hold": (req, b) => done({ seat_code: shop.hold(b.id) }),
     "POST /api/orders/alone": (req, b) => done(shop.finishAlone(b.id)),
     "POST /api/orders/cancel": (req, b) => shop.cancel(b.id),
+    "POST /api/orders/claim": (req, b) => shop.claim(b),
     "POST /api/orders/settle": (req, b) => shop.settle(b.id),
     "POST /api/orders/given": (req, b) => shop.given(b.id),
     // Practice only: pretend one person paid. It refuses to touch a real order.

@@ -27,6 +27,10 @@ function ring(o) {
 const visit = (s, o) => { if (!s.visit || o.practice) return ""; const k = s.visit % S.stamps || S.stamps;
   return s.reward ? `<span class="reward">${s.visit}th visit${S.reward ? `: ${esc(S.reward)}` : ""}</span>` : s.visit > 1 ? `Welcome back, visit ${k} of ${S.stamps}${S.reward ? ` towards ${esc(S.reward)}` : ""}` : "First visit"; };
 
+// Payments that arrived with a slightly wrong amount, next to the seat they are closest to.
+const near = (o) => (o.practice || !["open", "held"].includes(o.status) ? [] : S.loose.map((l) => {
+  const s = o.seats.filter((x) => x.due && Number(l.amount) >= Number(x.due) * 0.95 && Number(l.amount) <= Number(x.due) * 1.05).sort((a, b) => Math.abs(l.amount - a.due) - Math.abs(l.amount - b.due))[0];
+  return s && [l, s]; }).filter(Boolean));
 function stage() {
   const o = S.orders.find((x) => x.id === picked);
   if (!o) return put("#stage", `<div class="welcome"><h2>Come as two, both pay less.</h2>
@@ -42,7 +46,7 @@ function stage() {
     : full ? `${esc(o.title)}. ${o.status === "paid" ? "Every payment has reached the shop's wallet." : ""}`
     : o.status === "held" ? "Come back with a friend, or let anyone take the seat. Tell the shop this code:"
     : topup ? "Going alone after all: send the difference and it's yours."
-    : `Scan with your Pi Wallet, then send ${o.seats.length > 1 ? "<b>your own amount</b>. The last digits tell us who paid" : "exactly this amount"}.`;
+    : `Scan with your Pi Wallet, then send ${o.seats.length > 1 ? "<b>exactly your own amount</b>. The last digits tell us who paid" : "exactly this amount"}.`;
   put("#stage", `<div class="${full ? "full" : ""}" style="display:grid;gap:16px">
     <div class="head"><h2>${title}</h2><span class="no">Order ${o.number}</span>
       ${full || o.status !== "open" ? "" : `<p class="mute" style="flex-basis:100%">${o.size > 1 ? `${o.team} π each as a team of ${o.size}, ${o.alone} π alone` : `${o.alone} π`}</p>`}</div>
@@ -53,6 +57,7 @@ function stage() {
         <span class="amt">${s.due ? `${esc(s.due)} π` : `${esc(s.paid)} π paid`}</span>
         <span class="small mute">${s.due ? (s.paid ? `already paid ${esc(s.paid)} π, this is the rest` : o.seats.length > 1 ? `Person ${s.seat}` : "") : visit(s, o)}</span></li>`).join("")}</ul></div>
     ${o.same_wallet ? `<p class="small mute">For the cashier: one wallet paid for more than one seat.</p>` : ""}
+    ${near(o).map(([l, s]) => `<div class="near"><p><b>${esc(l.amount)} π just arrived</b>, close to ${o.seats.length > 1 ? `person ${s.seat}'s` : "the"} amount. Ask if they sent it.</p><button class="btn" data-claim="${esc(l.tx)}" data-seat="${s.seat}">Yes, count it</button></div>`).join("")}
     <div class="foot">
       ${o.practice && !full && o.seats.some((s) => s.due) ? `<button class="btn" data-a="practice">Pretend person ${o.seats.find((s) => s.due).seat} paid</button>` : ""}
       ${o.status === "paid" ? `<button class="btn" data-a="given">Handed over</button>` : ""}
@@ -62,14 +67,15 @@ function stage() {
       ${["open", "held"].includes(o.status) ? `<button class="btn quiet" data-a="cancel">Cancel order</button>` : ""}
       ${full || o.status === "unfilled" ? "" : `<span class="small mute" id="left"></span>`}
       ${o.status === "given" ? `<button class="btn" data-a="next">Next customer</button>` : ""}
-    </div></div>`, (el) => el.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => {
+    </div></div>`, (el) => { el.querySelectorAll("[data-claim]").forEach((b) => (b.onclick = () => act("/api/orders/claim", { tx: b.dataset.claim, id: o.id, seat: Number(b.dataset.seat) })));
+    el.querySelectorAll("[data-a]").forEach((b) => (b.onclick = () => {
       const a = b.dataset.a;
       if (a === "next") return pick(null);
       if (a === "practice") return act("/api/practice/pay", { id: o.id });
       if (a === "given") return act("/api/orders/given", { id: o.id }, () => pick(null));
       if (a === "cancel") return act("/api/orders/cancel", { id: o.id }, (r) => { pick(null); toast(r.give_back && !o.practice ? `Cancelled. Send ${r.give_back} π back from the shop's wallet` : "Order cancelled", r.give_back ? 12000 : 3000); });
       act(`/api/orders/${a}`, { id: o.id }, () => a === "settle" && pick(null));
-    })));
+    })); });
   if ($("#left")) $("#left").textContent = left(o.expires_at);
 }
 function pick(id) { picked = id; render(); }
@@ -91,7 +97,7 @@ function render() {
       el.querySelectorAll("[data-team]").forEach((b) => (b.onclick = () => go(Number(b.dataset.team), false))); el.querySelectorAll("[data-one]").forEach((b) => (b.onclick = () => go(Number(b.dataset.one), true))); });
   $("#openbox").hidden = !S.orders.length;
   put("#orders", S.orders.map((o) => `<li><button data-o="${o.id}" aria-current="${o.id === picked}"><span class="num">${o.number}</span><span>${esc(o.title)}${o.practice ? ` <span class="mute small">(practice)</span>` : ""}</span><span class="st ${o.status}">${esc(STATUS(o))}</span></button></li>`).join("")
-    + S.loose.map((l) => `<li class="small" style="padding:8px 10px"><b>${esc(l.amount)} π</b> arrived but fits no order. Ask who sent it.</li>`).join(""),
+    + S.loose.map((l) => `<li class="small" style="padding:8px 10px"><b>${esc(l.amount)} π</b> arrived with a different amount. Open the order it's for.</li>`).join(""),
     (el) => el.querySelectorAll("[data-o]").forEach((b) => (b.onclick = () => pick(Number(b.dataset.o)))));
   if (S.loose.length) $("#openbox").hidden = false;
   $("#pinform").hidden = S.owner; $("#managed").hidden = !S.owner;

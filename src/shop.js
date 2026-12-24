@@ -30,7 +30,7 @@ export function openShop({ file, wallet = "", now = Date.now }) {
     -- One row per payment we are waiting for. A seat has one, plus a top-up if it finishes alone.
     CREATE TABLE IF NOT EXISTS dues (id INTEGER PRIMARY KEY, order_id INTEGER NOT NULL REFERENCES orders(id), seat INTEGER NOT NULL,
       kind TEXT NOT NULL, amount TEXT NOT NULL, live INTEGER NOT NULL DEFAULT 1, paid_at INTEGER, tx TEXT UNIQUE, payer TEXT, visit INTEGER);
-    CREATE TABLE IF NOT EXISTS loose (tx TEXT PRIMARY KEY, amount TEXT NOT NULL, at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS loose (tx TEXT PRIMARY KEY, amount TEXT NOT NULL, at INTEGER NOT NULL, payer TEXT);
     CREATE INDEX IF NOT EXISTS dues_payer ON dues(payer);`);
   const q = (s) => db.prepare(s);
   const get = (k) => q(`SELECT v FROM kv WHERE k = ?`).get(k)?.v;
@@ -54,11 +54,11 @@ export function openShop({ file, wallet = "", now = Date.now }) {
   }
   const removeDeal = (id) => { if (!q(`UPDATE deals SET live = 0 WHERE id = ? AND live = 1`).run(Number(id)).changes) no("That deal is already gone", 404); };
 
-  // Amounts that can't be reused: still waiting, or ended in the last day (someone may pay late).
+  // Amounts that can't be reused yet: still waiting, or finished within the hour (someone may pay late).
   const taken = () => new Set(q(`SELECT d.amount FROM dues d JOIN orders o ON o.id = d.order_id WHERE o.expires_at > ? OR d.paid_at > ?`)
-    .all(now() - DAY, now() - DAY).map((r) => r.amount));
+    .all(now() - HOUR, now() - HOUR).map((r) => r.amount));
   const addDue = (orderId, seat, kind, price) => {
-    let amount; try { amount = pickExact(price, taken(), crypto.randomInt); } catch (e) { no(e.message, 503); }
+    let amount; try { amount = pickExact(price, taken()); } catch (e) { no(e.message, 503); }
     q(`INSERT INTO dues (order_id, seat, kind, amount) VALUES (?, ?, ?, ?)`).run(orderId, seat, kind, amount);
   };
 
@@ -130,17 +130,32 @@ export function openShop({ file, wallet = "", now = Date.now }) {
       if (!hit) {
         const smallest = q(`SELECT MIN(CAST(d.amount AS REAL)) AS n FROM dues d JOIN orders o ON o.id = d.order_id
                             WHERE o.practice = 0 AND o.created_at > ?`).get(now() - DAY).n; // ignore dust and strangers' tests
-        if (!practiceOrder && smallest && Number(amt) >= smallest * 0.9) q(`INSERT INTO loose VALUES (?, ?, ?)`).run(hash, amt, at);
+        if (!practiceOrder && smallest && Number(amt) >= smallest * 0.9) q(`INSERT INTO loose (tx, amount, at, payer) VALUES (?, ?, ?, ?)`).run(hash, amt, at, fingerprint(from));
         return null;
       }
-      const payer = fingerprint(from);
+      return fill(hit, { hash, at, payer: fingerprint(from) });
+    });
+  }
+  function fill(hit, { hash, at, payer, amount = hit.amount }) {
       // A visit is a day this wallet paid here. Practice never counts.
       const day = (t) => Math.floor(t / DAY);
       const days = new Set(q(`SELECT d.paid_at FROM dues d JOIN orders o ON o.id = d.order_id WHERE d.payer = ? AND o.practice = 0 AND o.status != 'cancelled'`).all(payer).map((r) => day(r.paid_at)));
       days.add(day(at));
-      q(`UPDATE dues SET paid_at = ?, tx = ?, payer = ?, visit = ? WHERE id = ?`).run(at, hash, payer, hit.practice ? 1 : days.size, hit.id);
+      q(`UPDATE dues SET paid_at = ?, tx = ?, payer = ?, visit = ?, amount = ? WHERE id = ?`).run(at, hash, payer, hit.practice ? 1 : days.size, amount, hit.id);
       if (liveDues(hit.order_id).every((d) => d.paid_at)) q(`UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ?`).run(at, hit.order_id);
       return { order_id: hit.order_id, seat: hit.seat };
+  }
+  // Someone typed a slightly wrong amount. The money did arrive, so the cashier can say whose it
+  // is. The app never guesses, and a payment more than 5% short has to be sorted out in person.
+  function claim({ tx: hash, id, seat }) {
+    const o = waiting(orderRow(id));
+    if (o.practice) no("Practice orders can't use a real payment");
+    return tx(() => {
+      const l = q(`SELECT * FROM loose WHERE tx = ?`).get(String(hash)) || no("That payment has already been used", 409);
+      const due = liveDues(o.id).find((d) => d.seat === Number(seat) && !d.paid_at) || no("That person has already paid", 409);
+      if (toUnits(l.amount) * 100n < toUnits(due.amount) * 95n) no(`${l.amount} π is too little. Ask for the rest, or send it back`);
+      q(`DELETE FROM loose WHERE tx = ?`).run(l.tx);
+      return fill({ ...due, practice: 0 }, { hash: l.tx, at: l.at, payer: l.payer, amount: l.amount });
     });
   }
 
@@ -177,7 +192,7 @@ export function openShop({ file, wallet = "", now = Date.now }) {
     return {
       deals: q(`SELECT id, title, alone, team, size FROM deals WHERE live = 1 ORDER BY id`).all(),
       orders: q(`SELECT * FROM orders WHERE status IN ('open', 'held', 'paid', 'unfilled') OR (status = 'given' AND given_at > ?) ORDER BY id DESC LIMIT 30`).all(t - 10 * MIN).map(view),
-      loose: q(`SELECT amount, at FROM loose WHERE at > ? ORDER BY at DESC LIMIT 5`).all(t - HOUR),
+      loose: q(`SELECT tx, amount, at FROM loose WHERE at > ? ORDER BY at DESC LIMIT 5`).all(t - HOUR),
       reward: get("reward") || "", stamps: STAMPS,
       stats: { orders: one(`SELECT COUNT(*) AS n ${real}`), teams: one(`SELECT COUNT(*) AS n ${real} AND o.size > 1`), people: people.length,
         came_back: people.filter((p) => p.days > 1).length, today: one(`SELECT COUNT(*) AS n ${real} AND o.paid_at > ?`, t - DAY) },
@@ -194,5 +209,5 @@ export function openShop({ file, wallet = "", now = Date.now }) {
   }
   // Is there anything a real payment could still settle?
   const listening = () => !!q(`SELECT 1 FROM orders WHERE practice = 0 AND (status IN ('open', 'held') OR expires_at > ?) LIMIT 1`).get(now() - 10 * MIN);
-  return { addDeal, removeDeal, openOrder, hold, finishAlone, cancel, given, settle, payment, tidy, state, setReward, csv, listening, order: (id) => view(orderRow(id)), get, put, close: () => db.close() };
+  return { addDeal, removeDeal, openOrder, hold, finishAlone, cancel, given, settle, payment, claim, tidy, state, setReward, csv, listening, order: (id) => view(orderRow(id)), get, put, close: () => db.close() };
 }

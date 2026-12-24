@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { toUnits, fromUnits, exactFor } from "../src/amounts.js";
+import { toUnits, fromUnits, amountsFor } from "../src/amounts.js";
 import { openShop, PAY_WINDOW, HOLD_WINDOW } from "../src/shop.js";
 import { makeLedger } from "../src/ledger.js";
 import { createApp, readConfig } from "../src/server.js";
@@ -19,8 +19,11 @@ function setup() {
 
 test("amounts are exact and never above the price", () => {
   assert.equal(fromUnits(toUnits("0.1") + toUnits("0.2")), "0.3");
-  assert.equal(exactFor("80", 37), "79.9963");
-  assert.ok(Number(exactFor("0.05", 99)) > 0.0499);
+  const first = (p, n) => { const out = []; for (const a of amountsFor(p)) { out.push(a); if (out.length === n) break; } return out; };
+  assert.deepEqual(first("80", 3), ["79.99", "79.98", "79.97"]); // short enough to type
+  assert.deepEqual(first("1", 2), ["0.999", "0.998"]);
+  assert.deepEqual(first("2.5", 1), ["2.499"]);
+  for (const p of ["80", "1", "0.05", "2500", "0.0000005"]) { const all = [...amountsFor(p)]; assert.equal(new Set(all).size, all.length); for (const a of all) assert.ok(Number(a) < Number(p) && Number(a) > 0 && (Number(p) < 0.001 || Number(a) >= Number(p) * 0.99), `${p} ${a}`); }
   for (const bad of ["", "-1", "1e3", "1,5", "0x10", "1.12345678", "NaN"]) assert.throws(() => toUnits(bad), undefined, bad);
 });
 
@@ -29,7 +32,7 @@ test("two people pay their own amounts, the team price unlocks, then it is hande
   const id = shop.openOrder({ deal_id: deal });
   const [a, b] = shop.order(id).seats;
   assert.notEqual(a.due, b.due);
-  for (const s of [a, b]) assert.ok(Number(s.due) < 80 && Number(s.due) >= 79.99);
+  for (const s of [a, b]) assert.ok(Number(s.due) < 80 && Number(s.due) >= 79.9);
   assert.throws(() => shop.given(id), /every payment/);
   assert.equal(pay(b.due).seat, 2);
   assert.equal(shop.order(id).status, "open");
@@ -77,7 +80,7 @@ test("or finish alone by paying the difference, exactly the price alone in total
   assert.throws(() => shop.finishAlone(id), /already/);
   const o = shop.order(id);
   assert.equal(o.seats.length, 1);
-  assert.ok(Number(o.seats[0].due) < 20 && Number(o.seats[0].due) >= 19.99);
+  assert.ok(Number(o.seats[0].due) < 20 && Number(o.seats[0].due) >= 19.9);
   pay(o.seats[0].due, "GP");
   assert.equal(shop.order(id).status, "paid");
   assert.ok(Number(shop.order(id).seats[0].paid) <= 100);
@@ -171,4 +174,29 @@ test("QR codes have the right size and finder patterns", () => {
   const q = qrMatrix(W);
   assert.equal(q.length, 33); // 56 bytes at level M is version 4
   assert.deepEqual(q[0].slice(0, 8), [1, 1, 1, 1, 1, 1, 1, 0]);
+});
+
+// The first real payment made to this app, on Pi Testnet on Dec 24, 2026. The screen asked for
+// 0.9963 and the ledger shows 0.993. The money arrived, so the shop must be able to use it.
+const REAL = { paging_token: "121947070860201985", type: "payment", asset_type: "native", amount: "0.9930000", from: "GBT5V7WDMN2YZOMMPLTMQ54HJNSSQD55VF34ZSDJ3NOVSQMXBZLQIVHA",
+  to: "GB5F7SL2FW3KPSDJITW3VDZH4FPQWXGTKQRW47ZJ6E5XLT55RCIX73IZ", created_at: "2026-12-24T23:02:32Z", transaction_successful: true, transaction_hash: "d7cc739a76c929f68a4a6c722a4805bf1304021ecd3bff606fdc0c445ae1bc52" };
+test("a real ledger payment with a mistyped amount is shown, and the cashier can count it", async () => {
+  const t = Date.parse(REAL.created_at) - 60_000, s = openShop({ file: ":memory:", wallet: REAL.to, now: () => t });
+  const deal = s.addDeal({ title: "Tea", alone: "2", team: "1", size: 2 }), id = s.openOrder({ deal_id: deal });
+  const ledger = makeLedger({ shop: s, wallet: REAL.to, base: "http://ledger", log: {}, fetchFn: async () => ({ ok: true, status: 200, json: async () => ({ _embedded: { records: [REAL] } }) }) });
+  await ledger.once();
+  assert.equal(s.order(id).seats.filter((x) => x.paid).length, 0); // never guessed
+  assert.equal(s.state().loose[0].amount, "0.993");
+  s.claim({ tx: REAL.transaction_hash, id, seat: 2 });
+  assert.equal(s.order(id).seats[1].paid, "0.993");
+  assert.equal(s.order(id).seats[1].visit, 1);
+  assert.throws(() => s.claim({ tx: REAL.transaction_hash, id, seat: 1 }), /already been used/);
+  await ledger.once(); // seeing it again changes nothing
+  assert.equal(s.order(id).seats[0].paid, null);
+});
+test("a payment that is far too small can't be counted", () => {
+  const { shop, deal, pay } = setup();
+  const id = shop.openOrder({ deal_id: deal });
+  pay("74", "GP", { tx: "small" });
+  assert.throws(() => shop.claim({ tx: "small", id, seat: 1 }), /too little/);
 });
