@@ -178,8 +178,9 @@ test("QR codes have the right size and finder patterns", () => {
 
 // The first real payment made to this app, on Pi Testnet on Dec 24, 2026. The screen asked for
 // 0.9963 and the ledger shows 0.993. The money arrived, so the shop must be able to use it.
-const REAL = { paging_token: "121947070860201985", type: "payment", asset_type: "native", amount: "0.9930000", from: "GBT5V7WDMN2YZOMMPLTMQ54HJNSSQD55VF34ZSDJ3NOVSQMXBZLQIVHA",
-  to: "GB5F7SL2FW3KPSDJITW3VDZH4FPQWXGTKQRW47ZJ6E5XLT55RCIX73IZ", created_at: "2026-12-24T23:02:32Z", transaction_successful: true, transaction_hash: "d7cc739a76c929f68a4a6c722a4805bf1304021ecd3bff606fdc0c445ae1bc52" };
+// The payer's address and the transaction id are left out.
+const REAL = { paging_token: "121947070860201985", type: "payment", asset_type: "native", amount: "0.9930000", from: "GCUSTOMER",
+  to: "GB5F7SL2FW3KPSDJITW3VDZH4FPQWXGTKQRW47ZJ6E5XLT55RCIX73IZ", created_at: "2026-12-24T23:02:32Z", transaction_successful: true, transaction_hash: "first-real-payment" };
 test("a real ledger payment with a mistyped amount is shown, and the cashier can count it", async () => {
   const t = Date.parse(REAL.created_at) - 60_000, s = openShop({ file: ":memory:", wallet: REAL.to, now: () => t });
   const deal = s.addDeal({ title: "Tea", alone: "2", team: "1", size: 2 }), id = s.openOrder({ deal_id: deal });
@@ -199,4 +200,23 @@ test("a payment that is far too small can't be counted", () => {
   const id = shop.openOrder({ deal_id: deal });
   pay("74", "GP", { tx: "small" });
   assert.throws(() => shop.claim({ tx: "small", id, seat: 1 }), /too little/);
+});
+
+// Found on Dec 24, 2026 in the first run inside Pi Desktop: two payments from earlier in the
+// day were offered for an order that had only just been opened.
+test("a payment from before an order opened is never offered for it", () => {
+  const { c, shop, deal, pay } = setup();
+  assert.equal(pay("79", "GP", { tx: "old", at: c.t - 60 * 60_000 }), null);
+  const id = shop.openOrder({ deal_id: deal });
+  assert.equal(pay("79", "GP", { tx: "older", at: c.t - 30 * 60_000 }), null);
+  assert.equal(shop.state().loose.length, 0);
+  // Close to an earlier order: still shown, but it can't be counted for a later one.
+  assert.equal(pay("79", "GP", { tx: "first" }), null);
+  assert.equal(shop.state().loose.length, 1);
+  c.t += 5 * 60_000;
+  const later = shop.openOrder({ deal_id: deal });
+  assert.ok(shop.state().loose[0].at < shop.order(later).opened_at);
+  assert.throws(() => shop.claim({ tx: "first", id: later, seat: 1 }), /before this order started/);
+  shop.claim({ tx: "first", id, seat: 1 });
+  assert.equal(shop.order(id).seats[0].paid, "79");
 });

@@ -11,6 +11,8 @@ const STAMPS = 10;
 
 export class Refuse extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
 const no = (msg, status) => { throw new Refuse(msg, status); };
+// The ledger gives whole seconds, so compare with the second the order opened in.
+const second = (t) => Math.floor(t / 1000) * 1000;
 const text = (v, max, what) => {
   const s = String(v ?? "").normalize("NFKC").replace(/[\p{C}]/gu, " ").replace(/\s+/g, " ").trim();
   if (!s) no(`${what} is missing`);
@@ -126,10 +128,10 @@ export function openShop({ file, wallet = "", now = Date.now }) {
       if (q(`SELECT 1 FROM dues WHERE tx = ?`).get(hash) || q(`SELECT 1 FROM loose WHERE tx = ?`).get(hash)) return null;
       const hit = q(`SELECT d.*, o.practice, o.created_at AS opened, o.expires_at FROM dues d JOIN orders o ON o.id = d.order_id
                      WHERE d.live = 1 AND d.paid_at IS NULL AND d.amount = ? AND o.status IN ('open', 'held')`).all(amt)
-        .find((d) => (practiceOrder ? d.order_id === practiceOrder : !d.practice) && at >= Math.floor(d.opened / 1000) * 1000 && at <= d.expires_at + 2 * MIN);
+        .find((d) => (practiceOrder ? d.order_id === practiceOrder : !d.practice) && at >= second(d.opened) && at <= d.expires_at + 2 * MIN);
       if (!hit) {
         const smallest = q(`SELECT MIN(CAST(d.amount AS REAL)) AS n FROM dues d JOIN orders o ON o.id = d.order_id
-                            WHERE o.practice = 0 AND o.created_at > ?`).get(now() - DAY).n; // ignore dust and strangers' tests
+                            WHERE o.practice = 0 AND o.created_at > ? AND o.created_at < ?`).get(now() - DAY, second(at) + 1000).n; // ignore dust, strangers' tests and anything sent before the first order
         if (!practiceOrder && smallest && Number(amt) >= smallest * 0.9) q(`INSERT INTO loose (tx, amount, at, payer) VALUES (?, ?, ?, ?)`).run(hash, amt, at, fingerprint(from));
         return null;
       }
@@ -153,6 +155,7 @@ export function openShop({ file, wallet = "", now = Date.now }) {
     return tx(() => {
       const l = q(`SELECT * FROM loose WHERE tx = ?`).get(String(hash)) || no("That payment has already been used", 409);
       const due = liveDues(o.id).find((d) => d.seat === Number(seat) && !d.paid_at) || no("That person has already paid", 409);
+      if (l.at < second(o.created_at)) no("That payment arrived before this order started, so it can't be for it", 409);
       if (toUnits(l.amount) * 100n < toUnits(due.amount) * 95n) no(`${l.amount} π is too little. Ask for the rest, or send it back`);
       q(`DELETE FROM loose WHERE tx = ?`).run(l.tx);
       return fill({ ...due, practice: 0 }, { hash: l.tx, at: l.at, payer: l.payer, amount: l.amount });
@@ -180,7 +183,7 @@ export function openShop({ file, wallet = "", now = Date.now }) {
     const list = seats.filter(Boolean);
     const payers = list.map((s) => s.payer).filter(Boolean);
     return { id: o.id, number: o.number, title: o.title, alone: o.alone, team: o.team, size: o.size, status: o.status, practice: !!o.practice,
-      seat_code: o.status === "held" ? o.seat_code : null, expires_at: o.expires_at, paid_at: o.paid_at,
+      seat_code: o.status === "held" ? o.seat_code : null, opened_at: second(o.created_at), expires_at: o.expires_at, paid_at: o.paid_at,
       same_wallet: new Set(payers).size < payers.length,
       seats: list.map(({ payer, ...s }) => ({ ...s, reward: !!s.visit && !o.practice && s.visit % STAMPS === 0 })) };
   }

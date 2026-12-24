@@ -29,7 +29,7 @@ const visit = (s, o) => { if (!s.visit || o.practice) return ""; const k = s.vis
 
 // Payments that arrived with a slightly wrong amount, next to the seat they are closest to.
 const near = (o) => (o.practice || !["open", "held"].includes(o.status) ? [] : S.loose.map((l) => {
-  const s = o.seats.filter((x) => x.due && Number(l.amount) >= Number(x.due) * 0.95 && Number(l.amount) <= Number(x.due) * 1.05).sort((a, b) => Math.abs(l.amount - a.due) - Math.abs(l.amount - b.due))[0];
+  const s = l.at >= o.opened_at && o.seats.filter((x) => x.due && Number(l.amount) >= Number(x.due) * 0.95 && Number(l.amount) <= Number(x.due) * 1.05).sort((a, b) => Math.abs(l.amount - a.due) - Math.abs(l.amount - b.due))[0];
   return s && [l, s]; }).filter(Boolean));
 function stage() {
   const o = S.orders.find((x) => x.id === picked);
@@ -43,7 +43,7 @@ function stage() {
   const title = o.status === "paid" ? (o.size > 1 && o.seats.length > 1 ? "Team price unlocked" : "Paid") : o.status === "given" ? "Handed over"
     : o.status === "unfilled" ? "Nobody took the second seat" : o.status === "held" ? "The other seat is open" : esc(o.title);
   const how = o.status === "unfilled" ? `Send ${o.seats.filter((s) => s.paid).map((s) => `${s.paid} π`).join(" and ")} back from the shop's wallet, then tap Paid back.`
-    : full ? `${esc(o.title)}. ${o.status === "paid" ? "Every payment has reached the shop's wallet." : ""}`
+    : full ? `${esc(o.title)}. ${o.status === "paid" ? (o.practice ? "This is what everyone sees once both payments arrive." : "Every payment has reached the shop's wallet.") : ""}`
     : o.status === "held" ? "Come back with a friend, or let anyone take the seat. Tell the shop this code:"
     : topup ? "Going alone after all: send the difference and it's yours."
     : `Scan with your Pi Wallet, then send ${o.seats.length > 1 ? "<b>exactly your own amount</b>. The last digits tell us who paid" : "exactly this amount"}.`;
