@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Privacy · Team Deals Counter</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="/styles.css" />
+<style>
+  .doc { max-width: 68ch; margin: 0 auto; padding: 32px 24px 64px; line-height: 1.6; }
+  .doc h1 { font-size: 34px; margin: 20px 0 4px; }
+  .doc p { margin: 0 0 12px; }
+  .doc h2 { margin: 28px 0 6px; }
+  .doc li { margin: 6px 0; }
+  .doc a { color: var(--brand); }
+</style>
+</head>
+<body>
+<div class="doc">
+  <a href="/">Back to the counter</a>
+  <h1>Privacy policy</h1>
+  <p class="mute">Last updated December 25, 2026</p>
+  <p>Team Deals Counter runs on the shop's own computer. The person who made it receives no data from it and can't see any shop's orders, wallet or customers. There are no ads, trackers or accounts.</p>
+
+  <h2>What is kept, and where</h2>
+  <p>Everything below stays in one file on the shop's computer.</p>
+  <ul>
+    <li>The shop's deals, its reward, and its orders with their amounts and times.</li>
+    <li>For each payment that arrives: the amount, the time and the transaction ID from Pi's public ledger.</li>
+    <li>A keyed fingerprint of the wallet that paid, so a returning customer is recognized at this shop. The fingerprint can't be matched with another shop's.</li>
+  </ul>
+  <p>The shop's name, its public wallet address and the owner PIN are saved in the app's SoloHost settings on the same computer. Each device's color choice is saved in its own browser.</p>
+
+  <h2>What is never asked for</h2>
+  <ul>
+    <li>A wallet passphrase. If a secret is typed into the wallet setting by mistake, the app refuses it and tells the shop to remove it from the settings.</li>
+    <li>Customers' names, phone numbers, email addresses or Pi usernames.</li>
+  </ul>
+
+  <h2>Pi's ledger is public</h2>
+  <p>Payments on Pi's blockchain can be seen by anyone, with both wallet addresses. The app doesn't store the customer's address, but the transaction ID it keeps can be used to look the payment up on the public ledger.</p>
+
+  <h2>What leaves the computer</h2>
+  <p>While an order is waiting, the app asks Pi's public ledger for payments to the shop's wallet. That request contains the shop's public wallet address, and Pi's server sees the computer's internet address, as any website does. Nothing else is sent. Pi Desktop, SoloHost and the service the app is downloaded from have their own privacy policies.</p>
+
+  <h2>Who can see it</h2>
+  <p>Anyone who can use the counter screen can see its orders and download the sales file. That file has amounts, times, visit counts and transaction IDs, and no names.</p>
+
+  <h2>How long it is kept</h2>
+  <p>Orders stay until the shop deletes the app and its data in Pi Desktop. Payments that didn't match an order are removed after a day. A customer can ask the shop to do this, since only the shop holds the data.</p>
+
+  <h2>Questions</h2>
+  <p>Write to the maker at github.com/lohith9/team-deals-counter/issues. That page is public, so don't include private details. Team Deals Counter isn't affiliated with Pi Network.</p>
+</div>
+</body>
+</html>
